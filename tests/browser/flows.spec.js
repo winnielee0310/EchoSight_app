@@ -100,6 +100,8 @@ test('mobile layout, localization, preference persistence and screenshots',async
  await page.getByRole('button',{name:'Back to my day',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Hello, Eleanor.'})).toBeVisible();
  await page.screenshot({path:'artifacts/home-mobile.png',fullPage:true});
+ await page.evaluate(()=>scrollTo(0,0));
+ await page.screenshot({path:'artifacts/home-panel.png'});
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.setViewportSize({width:1440,height:1100});
  await page.screenshot({path:'artifacts/home-desktop.png',fullPage:true});

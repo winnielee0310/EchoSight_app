@@ -1,10 +1,13 @@
 <script setup>
+import {ref} from 'vue';
 import Icon from './Icon.vue';
 defineProps({outings:Array,questions:Array,t:Function,duration:Function,timestamp:Function});
+const filter=ref('all');
 </script>
 <template>
- <div class="history-grid">
-  <section class="card record-section">
+ <div class="history-toolbar"><div class="record-totals"><span><strong>{{outings.length}}</strong>{{t('totalOutings')}}</span><span><strong>{{questions.length}}</strong>{{t('totalQuestions')}}</span></div><div class="filter-group" role="group" :aria-label="t('filterRecords')"><button v-for="[value,label] in [['all','allRecords'],['outings','outingFilter'],['questions','questionFilter']]" :key="value" :aria-label="t(label)" :aria-pressed="filter===value" @click="filter=value">{{t(label)}}</button></div></div>
+ <div class="history-grid" :class="{'single-column':filter!=='all'}">
+  <section v-if="filter!=='questions'" class="card record-section">
    <h2><Icon name="walk"/>{{t('outings')}}</h2>
    <p v-if="!outings.length" class="history-empty">{{t('historyEmpty')}}</p>
    <ol v-else class="record-list">
@@ -15,7 +18,7 @@ defineProps({outings:Array,questions:Array,t:Function,duration:Function,timestam
     </li>
    </ol>
   </section>
-  <section class="card record-section">
+  <section v-if="filter!=='outings'" class="card record-section">
    <h2><Icon name="mic"/>{{t('conversations')}}</h2>
    <p v-if="!questions.length" class="history-empty">{{t('historyEmpty')}}</p>
    <ol v-else class="record-list">

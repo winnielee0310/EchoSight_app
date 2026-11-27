@@ -48,6 +48,8 @@ test('repeat questions and outings preserve records and update the family view',
  await page.setViewportSize({width:390,height:844});
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.screenshot({path:'artifacts/history-mobile.png',fullPage:true});
+ await page.evaluate(()=>scrollTo(0,0));
+ await page.screenshot({path:'artifacts/history-panel.png'});
 });
 
 test('cancelled questions are not saved, private completed records stay off the family timeline',async({page,context})=>{
