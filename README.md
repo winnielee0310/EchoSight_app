@@ -20,10 +20,12 @@ npx.cmd playwright test
 1. 選擇「I'm using EchoSight」，配對示範耳掛。
 2. 進入 Family circle，輸入示範邀請碼 `482913`，切換 Eleanor 審核並同意。
 3. 回首頁按 Start walk，選市場，開始散步。
-4. Ask EchoSight 可展示環境描述；Play scooter alert 可展示緊急提醒，也可在 Pause 狀態觸發。
+4. Ask EchoSight 可展示環境描述；散步八秒後自動出現一次機車警告，即使 Pause 仍會觸發。Preferences → Presentation mode 可關閉自動情境，或手動觸發目前外出的警告。
 5. 按 I'm here、I'm home，回 Family circle 查看外出時間軸。
 6. 另走一次 Pause sharing 流程，展示暫停期間不新增外出動態。
-7. Preferences 可切換繁中、文字大小、語速與瀏覽器語音播報，或重設整場示範。
+7. Preferences 可切換繁中、文字大小、語速與瀏覽器語音播報。About EchoSight 保留完整原型說明，Presentation mode 內提供排練邀請碼與重設功能。
+8. 日常畫面不顯示示範標籤與控制台，連線以短暫進度狀態呈現；這些視覺變化不代表已串接硬體。初次歡迎畫面仍說明是原型。
+9. 同一瀏覽器可另開 `/#/family` 頁籤，透過本機儲存同步看到新動態。不同裝置或瀏覽器之間不會同步，沒有實際推播。暫停分享期間仍不新增外出動態。
 
 ### 設計定位與實作界線
 
