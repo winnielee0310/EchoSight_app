@@ -1,0 +1,91 @@
+<script setup>
+import { computed, ref, watch, nextTick, onMounted, onUnmounted } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { useSession } from './stores/session';
+import { messages } from './i18n';
+import Icon from './components/Icon.vue';
+import Garden from './components/Garden.vue';
+const s=useSession(), route=useRoute(), router=useRouter();
+const t=k=>messages[s.lang][k]||k;
+const page=computed(()=>route.path);
+const modal=ref(null),dialog=ref(null),lastFocus=ref(null),destination=ref('market'),invite=ref(''),error=ref(''),announcement=ref(''),reminder=ref('noAlert'),urgent=ref(false),finished=ref(false),sharedHome=ref(false),now=ref(Date.now());
+const timer=setInterval(()=>now.value=Date.now(),1000);
+const elapsed=computed(()=>{const seconds=Math.max(0,Math.floor((now.value-(s.walk?.started||now.value))/1000));return `${Math.floor(seconds/60).toString().padStart(2,'0')}:${(seconds%60).toString().padStart(2,'0')}`});
+const nav=[['home','/'],['device','/device'],['family','/family'],['settings','/settings']];
+const visibleEvents=computed(()=>s.events.filter(e=>s.notifications[e.type]!==false));
+const date=()=>new Intl.DateTimeFormat(s.lang,{month:'long',day:'numeric',weekday:'long'}).format(new Date());
+const time=ts=>new Intl.DateTimeFormat(s.lang,{hour:'numeric',minute:'2-digit'}).format(new Date(ts));
+watch(()=>s.$state,()=>s.save(),{deep:true});
+watch(()=>s.lang,()=>{document.documentElement.lang=s.lang},{immediate:true});
+watch(()=>route.path,async()=>{await nextTick();document.querySelector('main h1')?.focus()});
+function go(path){router.push(path)}
+function say(key){announcement.value=t(key);if(s.audio && 'speechSynthesis' in window){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t(key));u.lang=s.lang;u.rate=s.rate==='slow'?.75:1;speechSynthesis.speak(u)}}
+function open(key){lastFocus.value=document.activeElement;modal.value=key;error.value='';nextTick(()=>dialog.value?.querySelector('input,button,select')?.focus())}
+function close(){modal.value=null;nextTick(()=>lastFocus.value?.focus())}
+function trap(e){if(e.key==='Escape'){close();return}if(e.key!=='Tab')return;const a=[...dialog.value.querySelectorAll('button,input,select')].filter(el=>!el.disabled);if(e.shiftKey&&document.activeElement===a[0]){e.preventDefault();a.at(-1).focus()}else if(!e.shiftKey&&document.activeElement===a.at(-1)){e.preventDefault();a[0].focus()}}
+function chooseRole(role){s.role=role;s.onboarded=true;go(role==='family'?'/family':'/')}
+function start(){if(s.walk){go('/walk');return}if(!s.connected){go('/device');return}open('destination')}
+function begin(){s.walk={destination:destination.value,started:Date.now(),paused:false,arrived:false};s.event('left',destination.value);reminder.value='noAlert';urgent.value=false;finished.value=false;close();go('/walk');say('noAlert')}
+function alert(){reminder.value='alert';urgent.value=true;say('alert')}
+function finish(){sharedHome.value=s.event('returned');s.walk=null;finished.value=true;say('homeSafe')}
+function arrived(){if(!s.walk||s.walk.arrived)return;s.event('arrivedEvent',s.walk.destination);s.walk.arrived=true;reminder.value='arrived';urgent.value=false;say('arrived')}
+function ask(key){reminder.value=key;urgent.value=false;close();say(key)}
+function submitInvite(){if(invite.value!=='482913'){error.value='invalid';return}s.consent='pending';close()}
+function approve(){s.approve();close();say('consentRecorded')}
+function pair(){s.connected=!s.connected;if(!s.connected&&s.walk){s.walk=null;finished.value=false}schedulerSay()}
+function schedulerSay(){say(s.connected?'paired':'notConnected')}
+function reset(){s.reset();finished.value=false;close();go('/welcome')}
+onMounted(()=>{if(!s.onboarded)go('/welcome');else if(page.value==='/walk'&&!s.walk)go('/')});
+onUnmounted(()=>{clearInterval(timer);window.speechSynthesis?.cancel()});
+</script>
+
+<template>
+<div class="app-shell" :class="{'extra-large':s.size==='extra'}">
+ <aside class="sidebar">
+  <a href="#/" class="brand" :aria-label="t('brand')"><span class="brand-mark"><Icon name="device" :size="30"/></span>EchoSight<span class="brand-dot">.</span></a>
+  <div class="sidebar-label">{{t('tagline')}}</div>
+  <nav :aria-label="t('overview')"><a v-for="[key,path] in nav" :key="key" :href="'#'+path" :class="{active:page===path}" :aria-current="page===path?'page':undefined"><Icon :name="key"/>{{t(key)}}<span v-if="key==='family'&&s.consent==='pending'" class="notification-dot"></span></a></nav>
+  <div class="sidebar-bottom"><div class="mini-leaf"><Icon name="leaf"/></div><p>{{t('footer')}}</p><button class="profile" @click="go('/welcome')" :aria-label="t('role')"><span class="avatar">{{s.role==='elder'?'E':'A'}}</span><span>{{s.role==='elder'?'Eleanor':'Amy'}}<small>{{t(s.role==='elder'?'elderTab':'familyTab')}}</small></span><Icon name="chevron" :size="18"/></button></div>
+ </aside>
+ <div class="workspace">
+  <header class="topbar"><span class="breadcrumb">{{t(s.role==='elder'?'profile':'familyProfile')}}</span><div class="top-actions"><span class="demo-badge"><span></span>{{t('demo')}}</span><button class="language" @click="s.lang=s.lang==='en'?'zh-TW':'en'" :aria-label="t('language')"><Icon name="globe" :size="18"/>{{s.lang==='en'?'繁中':'EN'}}</button></div></header>
+  <main id="main">
+   <template v-if="page==='/welcome'">
+    <section class="welcome card"><div class="welcome-copy"><span class="eyebrow">{{t('tagline')}}</span><h1 tabindex="-1">{{t('welcome')}}</h1><p>{{t('welcomeText')}}</p><button class="primary" @click="chooseRole('elder')" :aria-label="t('elderRole')">{{t('elderRole')}}<Icon name="next"/></button><button class="secondary" @click="chooseRole('family')" :aria-label="t('familyRole')"><Icon name="family"/>{{t('familyRole')}}</button></div><div class="welcome-art"><Garden/></div></section><p class="privacy-note"><Icon name="shield"/>{{t('privacyIntro')}}</p>
+   </template>
+   <template v-else-if="page==='/'">
+    <div class="page-heading"><div><p class="eyebrow">{{date()}}</p><h1 tabindex="-1">{{t('greeting')}}</h1></div><span class="sun-icon"><Icon name="sun" :size="36"/></span></div>
+    <section class="hero card"><div class="hero-copy"><span class="eyebrow">{{t('today')}}</span><h2>{{t('headline')}}</h2><p>{{t('intro')}}</p></div><Garden/></section>
+    <div class="home-grid"><section class="companion card"><div class="section-top"><span class="eyebrow">{{t('status')}}</span><Icon name="device"/></div><div class="connection"><span class="status-icon" :class="{muted:!s.connected}"><Icon :name="s.connected?'check':'link'" :size="30"/></span><div><h2>{{t(s.connected?'ready':'disconnected')}}</h2><p><span :class="{'green-dot':s.connected}"></span>{{t(s.connected?'connected':'notConnected')}}<span v-if="s.connected" class="battery"><Icon name="battery" :size="20"/>82%</span></p></div></div><button class="primary start-button" @click="start" :aria-label="t(s.walk?'continue':s.connected?'start':'connect')"><Icon name="walk" :size="28"/>{{t(s.walk?'continue':s.connected?'start':'connect')}}<Icon name="next"/></button><p class="hint centered">{{t('helper')}}</p></section>
+    <section class="family-card card"><div class="section-top"><span class="icon-tile"><Icon name="family"/></span><span class="pill">{{t('daughter')}}</span></div><h2>{{t('circle')}}</h2><p>{{t('circleText')}}</p><div class="family-row"><span class="avatar amy">A</span><div><strong>Amy</strong><small>{{t(s.consent==='approved'?(s.sharing?'sharing':'private'):s.consent==='pending'?'pending':'privacy')}}</small></div></div><button class="text-button" @click="s.consent==='approved'?s.toggleSharing():s.consent==='pending'?open('consent'):go('/family')" :aria-label="t(s.consent==='approved'?(s.sharing?'pauseSharing':'resumeSharing'):s.consent==='pending'?'consent':'request')">{{t(s.consent==='approved'?(s.sharing?'pauseSharing':'resumeSharing'):s.consent==='pending'?'consent':'request')}}<Icon name="arrow" :size="20"/></button></section></div>
+    <section class="moments"><div class="section-top"><h2>{{t('recent')}}</h2><button class="text-button" @click="go('/family')" :aria-label="t('view')">{{t('view')}}<Icon name="next" :size="20"/></button></div><div class="moment-empty" v-if="!s.events.length"><span class="icon-tile"><Icon name="leaf"/></span><div><strong>{{t('empty')}}</strong><p>{{t('emptyText')}}</p></div></div><div class="moment-empty" v-else><span class="icon-tile"><Icon name="heart"/></span><div><strong>{{t(s.events[0].type)}} {{s.events[0].destination?t(s.events[0].destination):''}}</strong><p>{{time(s.events[0].ts)}}</p></div></div></section>
+   </template>
+   <template v-else-if="page==='/walk'">
+    <template v-if="finished"><section class="completion card"><span class="completion-icon"><Icon name="success" :size="64"/></span><h1 tabindex="-1">{{t('completeTitle')}}</h1><p>{{t('completeText')}}</p><Garden/><p>{{t(sharedHome?'didShare':'noShare')}}</p><button class="primary" @click="finished=false;go('/')" :aria-label="t('done')">{{t('done')}}<Icon name="next"/></button></section></template>
+    <template v-else-if="s.walk"><div class="page-heading"><div><p class="eyebrow">{{t('trip')}} · {{t(s.walk.destination)}}</p><h1 tabindex="-1">{{t('walking')}}</h1></div><span class="timer" :aria-label="t('elapsed')">{{elapsed}}</span></div><p class="lead">{{t('walkingText')}}</p><section class="walk-card card" :class="{urgent}"><span class="walk-orbit"><Icon :name="urgent?'alert':'device'" :size="58"/></span><p class="eyebrow">{{t('last')}}</p><h2 aria-live="assertive">{{t(reminder)}}</h2><p v-if="s.walk.paused">{{t('paused')}} {{t('urgentStay')}}</p><button class="primary" @click="s.walk.paused=!s.walk.paused;say(s.walk.paused?'paused':'resume')" :aria-label="t(s.walk.paused?'resume':'pause')"><Icon :name="s.walk.paused?'play':'pause'"/>{{t(s.walk.paused?'resume':'pause')}}</button><button class="secondary" :disabled="s.walk.paused" @click="open('ask')" :aria-label="t('ask')"><Icon name="mic"/>{{t('ask')}}</button></section><div class="walk-actions"><button class="secondary" :disabled="s.walk.arrived" @click="arrived" :aria-label="t('arrive')"><Icon name="pin"/>{{t(s.walk.arrived?'arrivedButton':'arrive')}}</button><button class="secondary" @click="finish" :aria-label="t('return')"><Icon name="home"/>{{t('return')}}</button></div><section class="demo-controls"><div><strong>{{t('simulated')}}</strong><p>{{t('controlsHint')}}</p></div><button class="secondary" @click="alert" :aria-label="t('sampleAlert')"><Icon name="alert"/>{{t('sampleAlert')}}</button></section></template>
+   </template>
+   <template v-else-if="page==='/device'">
+    <div class="page-heading"><div><p class="eyebrow">{{t('device')}}</p><h1 tabindex="-1">{{t('deviceTitle')}}</h1><p class="lead">{{t('deviceText')}}</p></div></div><section class="device-layout card"><div class="device-art"><div class="earpiece"><div class="ear-hook"></div><div class="ear-body"><span></span><i></i></div></div><span class="pill">EchoSight · 7F3A</span></div><div class="device-copy"><span class="status-icon"><Icon :name="s.connected?'check':'link'"/></span><h2>{{t(s.connected?'connected':'notConnected')}}</h2><p>{{t('pairText')}}</p><div v-if="s.connected" class="battery-meter"><Icon name="battery"/>{{t('battery')}} <strong>82%</strong></div><button class="primary" @click="pair" :aria-label="t(s.connected?'unpair':'pair')">{{t(s.connected?'unpair':'pair')}}<Icon name="next"/></button><button v-if="s.connected" class="text-button" @click="go('/')" :aria-label="t('done')">{{t('done')}}<Icon name="arrow"/></button></div></section>
+   </template>
+   <template v-else-if="page==='/family'">
+    <div class="page-heading"><div><p class="eyebrow">{{t('family')}}</p><h1 tabindex="-1">{{t('familyTitle')}}</h1><p class="lead">{{t('familyIntro')}}</p></div><span class="icon-tile"><Icon name="heart" :size="32"/></span></div>
+    <section class="family-banner card"><span class="avatar big">E</span><div><h2>{{t('familyStatus')}}</h2><p>{{t(s.consent!=='approved'?'familyPending':s.sharing?'sharing':'familyPaused')}}</p></div><button v-if="s.consent==='none'||s.consent==='declined'" class="primary" @click="open('invite')" :aria-label="t('request')">{{t('request')}}<Icon name="link"/></button><button v-else-if="s.consent==='pending'" class="primary" @click="s.role='elder';open('consent')" :aria-label="t('review')">{{t('review')}}<Icon name="arrow"/></button><span v-else class="pill"><Icon name="shield" :size="18"/>{{t(s.sharing?'connected':'private')}}</span></section>
+    <div class="family-grid"><section class="card timeline"><h2>{{t('timeline')}}</h2><p class="hint">{{t('sharingHint')}}</p><div class="timeline-empty" v-if="!visibleEvents.length"><Icon name="leaf" :size="44"/><p>{{t(s.events.length?'notifyOff':'emptyText')}}</p></div><ol v-else><li v-for="event in visibleEvents" :key="event.id"><span class="event-dot"><Icon :name="event.type==='returned'?'home':event.type==='left'?'walk':event.type==='arrivedEvent'?'pin':'shield'" :size="20"/></span><div><strong>{{t(event.type)}} {{event.destination?t(event.destination):''}}</strong><p>{{time(event.ts)}}</p></div></li></ol></section><section class="card notification-settings"><span class="icon-tile"><Icon name="settings"/></span><h2>{{t('notifications')}}</h2><label v-for="[key,label] in [['left','leaveNotify'],['arrivedEvent','arriveNotify'],['returned','homeNotify']]" :key="key" class="toggle-row"><span>{{t(label)}}</span><input type="checkbox" v-model="s.notifications[key]" :aria-label="t(label)"/></label><p class="hint">{{t('notificationHint')}}</p></section></div>
+   </template>
+   <template v-else-if="page==='/settings'">
+    <div class="page-heading"><div><p class="eyebrow">{{t('settings')}}</p><h1 tabindex="-1">{{t('preferences')}}</h1><p class="lead">{{t('preferencesText')}}</p></div></div><section class="settings-card card"><label class="setting-row"><span><Icon name="globe"/>{{t('language')}}</span><select v-model="s.lang"><option value="en">English</option><option value="zh-TW">繁體中文</option></select></label><label class="setting-row"><span>{{t('text')}}</span><select v-model="s.size"><option value="large">{{t('large')}}</option><option value="extra">{{t('extra')}}</option></select></label><label class="setting-row"><span>{{t('alerts')}}</span><select v-model="s.alerts"><option v-for="k in ['fewer','normal','more']" :value="k">{{t(k)}}</option></select></label><label class="setting-row"><span>{{t('rate')}}</span><select v-model="s.rate"><option value="slow">{{t('slow')}}</option><option value="normal">{{t('normal')}}</option></select></label><label class="toggle-row"><span>{{t('audio')}}<small>{{t('audioText')}}</small></span><input type="checkbox" v-model="s.audio" :aria-label="t('audio')"/></label><p class="hint"><Icon name="check" :size="18"/>{{t('saved')}}</p></section><div class="settings-bottom"><button class="secondary" @click="go('/welcome')" :aria-label="t('role')"><Icon name="family"/>{{t('role')}}</button><button class="text-button" @click="open('reset')" :aria-label="t('reset')"><Icon name="reset"/>{{t('reset')}}</button></div>
+   </template>
+   <footer><Icon name="shield" :size="17"/><span>{{t('demoNote')}}</span><span class="footer-brand">EchoSight</span></footer>
+  </main>
+  <nav class="mobile-nav" :aria-label="t('overview')"><a v-for="[key,path] in nav" :href="'#'+path" :aria-current="page===path?'page':undefined" :class="{active:page===path}"><Icon :name="key"/><span>{{t(key)}}</span></a></nav>
+ </div>
+ <div class="sr-only" role="status" aria-live="polite">{{announcement}}</div>
+ <div v-if="modal" class="modal-backdrop" @click.self="close"><section ref="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" class="modal card" @keydown="trap"><button class="close-button" @click="close" :aria-label="t('close')"><Icon name="close"/></button>
+  <template v-if="modal==='destination'"><span class="icon-tile"><Icon name="walk"/></span><h2 id="dialog-title">{{t('destination')}}</h2><p>{{t('destinationText')}}</p><div class="place-options"><button v-for="k in ['market','park','cafe']" :aria-pressed="destination===k" :class="{selected:destination===k}" @click="destination=k" :aria-label="t(k)"><Icon name="pin"/>{{t(k)}}<Icon v-if="destination===k" name="check"/></button></div><button class="primary" @click="begin" :aria-label="t('begin')">{{t('begin')}}<Icon name="next"/></button></template>
+  <template v-if="modal==='ask'"><span class="icon-tile"><Icon name="mic"/></span><h2 id="dialog-title">{{t('askTitle')}}</h2><p>{{t('askText')}}</p><button class="primary" @click="ask('answer')" :aria-label="t('question')">{{t('question')}}</button><button class="secondary" @click="ask('signAnswer')" :aria-label="t('sign')">{{t('sign')}}</button></template>
+  <template v-if="modal==='invite'"><h2 id="dialog-title">{{t('request')}}</h2><p>{{t('requestText')}}</p><form @submit.prevent="submitInvite"><label class="field-label" for="invite">{{t('code')}}</label><input id="invite" v-model="invite" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="482913" :aria-invalid="!!error" aria-describedby="invite-error"/><p v-if="error" id="invite-error" role="alert" class="error">{{t(error)}}</p><button type="submit" class="primary" :aria-label="t('send')">{{t('send')}}<Icon name="next"/></button></form></template>
+  <template v-if="modal==='consent'"><span class="avatar amy big">A</span><h2 id="dialog-title">{{t('consentTitle')}}</h2><p>{{t('consentText')}}</p><button class="primary" @click="approve" :aria-label="t('approve')">{{t('approve')}}<Icon name="check"/></button><button class="secondary" @click="s.consent='declined';s.sharing=false;close()" :aria-label="t('decline')">{{t('decline')}}</button></template>
+  <template v-if="modal==='reset'"><h2 id="dialog-title">{{t('reset')}}</h2><p>{{t('resetConfirm')}}</p><button class="primary" @click="reset" :aria-label="t('confirmReset')">{{t('confirmReset')}}</button><button class="secondary" @click="close" :aria-label="t('cancel')">{{t('cancel')}}</button></template>
+ </section></div>
+</div>
+</template>
