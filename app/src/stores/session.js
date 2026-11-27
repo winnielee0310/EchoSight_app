@@ -1,6 +1,14 @@
 import { defineStore } from 'pinia';
 const initial = () => ({lang:'en',role:'elder',onboarded:false,connected:false,consent:'none',sharing:false,events:[],size:'large',alerts:'normal',rate:'normal',audio:false,autoScene:true,notifications:{left:true,arrivedEvent:true,returned:true},walk:null});
-function restore(){try {const v=JSON.parse(localStorage.getItem('echosight-v1'));return v && ['en','zh-TW'].includes(v.lang) ? {...initial(),...v,notifications:{...initial().notifications,...v.notifications}} : initial()} catch {return initial()}}
+function restore(){
+ try {
+  const v=JSON.parse(localStorage.getItem('echosight-v1'));
+  if(!v || !['en','zh-TW'].includes(v.lang))return initial();
+  // Older saved outings have no pause timestamp; freeze them at migration time.
+  if(v.walk?.paused && v.walk.pausedAt==null)v.walk.pausedAt=Date.now();
+  return {...initial(),...v,notifications:{...initial().notifications,...v.notifications}};
+ } catch {return initial()}
+}
 export function recordEvent(state,type,destination=null){
  if(state.consent!=='approved'||!state.sharing) return false;
  state.events.unshift({id:crypto.randomUUID(),type,destination,ts:Date.now()});

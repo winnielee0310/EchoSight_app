@@ -1,4 +1,26 @@
 import {test,expect} from '@playwright/test';
+test('walking clock freezes on pause, survives reload and resumes without a jump',async({page})=>{
+ await page.clock.install();
+ await page.goto('/');
+ await page.evaluate(()=>localStorage.setItem('echosight-v1',JSON.stringify({
+  lang:'en',onboarded:true,connected:true,
+  walk:{started:Date.now(),destination:'market',paused:false,pausedMs:0,pausedAt:null,arrived:false,scenePlayed:false}
+ })));
+ await page.goto('/#/walk');await page.reload();
+ await page.clock.fastForward(3000);
+ await page.getByRole('button',{name:'Pause',exact:true}).click();
+ const timer=page.getByLabel('Time outside',{exact:true});
+ const frozen=await timer.textContent();
+ await page.clock.fastForward(6000);
+ await expect(timer).toHaveText(frozen);
+ await expect(page.getByRole('heading',{name:'Watch out, scooter on your left!',exact:true})).toBeVisible();
+ await page.reload();await page.clock.fastForward(5000);
+ await expect(timer).toHaveText(frozen);
+ await page.getByRole('button',{name:'Resume',exact:true}).click();
+ await page.clock.fastForward(2000);
+ const seconds=text=>text.split(':').reduce((minutes,seconds)=>minutes*60+Number(seconds),0);
+ expect(seconds(await timer.textContent())-seconds(frozen)).toBe(2);
+});
 test('consent, walk, urgent interruption, pause sharing and home',async({page})=>{
  await page.goto('/');
  await page.getByRole('button',{name:'I’m using EchoSight',exact:true}).click();
