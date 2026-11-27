@@ -6,7 +6,7 @@ test('walking clock freezes on pause, survives reload and resumes without a jump
   lang:'en',onboarded:true,connected:true,
   walk:{started:Date.now(),destination:'market',paused:false,pausedMs:0,pausedAt:null,arrived:false,scenePlayed:false}
  })));
- await page.goto('/#/walk');await page.reload();
+ await page.reload();await page.goto('/#/walk');
  await page.clock.fastForward(3000);
  await page.getByRole('button',{name:'Pause',exact:true}).click();
  const timer=page.getByLabel('Time outside',{exact:true});
@@ -39,6 +39,8 @@ test('consent, walk, urgent interruption, pause sharing and home',async({page})=
  await page.getByRole('button',{name:'Let’s go',exact:true}).click();
  await page.getByRole('button',{name:'Ask EchoSight',exact:true}).click();
  await page.getByRole('button',{name:'What’s around me?',exact:true}).click();
+ await expect(page.getByText('Ready for your next question.',{exact:false})).toBeVisible();
+ await page.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).click();
  await page.getByRole('button',{name:'Pause',exact:true}).click();
  await expect(page.getByRole('button',{name:'Play scooter alert',exact:true})).toHaveCount(0);
  await expect(page.getByRole('heading',{name:'Watch out, scooter on your left!'})).toBeVisible({timeout:10000});
